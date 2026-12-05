@@ -1277,7 +1277,7 @@ export default function CheckoutScreen({ navigation, route }) {
                 <View style={modalStyles.qrWrapper}>
                   <Image
                     source={{
-                      uri: `https://qr.sepay.vn/img?acc=025452790502&bank=MBBank&amount=${Number(createdOrderData?.totalAmount || finalTotal)}&des=${encodeURIComponent(createdOrderData?.orderCode || '')}`,
+                      uri: `https://qr.sepay.vn/img?acc=0823787751&bank=MBBank&amount=${Number(createdOrderData?.totalAmount || finalTotal)}&des=${encodeURIComponent(createdOrderData?.orderCode || '')}`,
                     }}
                     style={modalStyles.qrImage}
                     resizeMode="contain"
@@ -1296,13 +1296,13 @@ export default function CheckoutScreen({ navigation, route }) {
 
                 <View style={modalStyles.infoRow}>
                   <Text style={modalStyles.infoLabel}>Số tài khoản:</Text>
-                  <Text selectable={true} style={[modalStyles.infoVal, { fontWeight: '800', fontSize: 15 }]}>025452790502</Text>
+                  <Text selectable={true} style={[modalStyles.infoVal, { fontWeight: '800', fontSize: 15 }]}>0823787751</Text>
                 </View>
                 <View style={modalStyles.divider} />
 
                 <View style={modalStyles.infoRow}>
                   <Text style={modalStyles.infoLabel}>Chủ tài khoản:</Text>
-                  <Text style={[modalStyles.infoVal, { textTransform: 'uppercase' }]}>NGUYEN THAI AN</Text>
+                  <Text style={[modalStyles.infoVal, { textTransform: 'uppercase' }]}>HOANG NGUYEN DUC MANH</Text>
                 </View>
                 <View style={modalStyles.divider} />
 

@@ -673,7 +673,7 @@ export default function TrackingMap({ orderId, orderStatus, deliveryAddress, sho
       if (!sId || stompClient) return;
       try {
         var wsHost = window.location.hostname || 'localhost';
-        var wsUrl = (window.location.protocol === 'https:' || wsHost.includes('ngrok')) ? 'https://unentwined-johanne-biasedly.ngrok-free.dev/ws' : 'http://' + wsHost + ':8080/ws';
+        var wsUrl = (window.location.protocol === 'https:' || wsHost.includes('ngrok')) ? 'https://carpool-penalty-dragster.ngrok-free.dev/ws' : 'http://' + wsHost + ':8080/ws';
         var socket = new SockJS(wsUrl);
         stompClient = Stomp.over(socket);
         stompClient.debug = null;

@@ -1,7 +1,7 @@
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export const GATEWAY_URL = "https://unentwined-johanne-biasedly.ngrok-free.dev";
+export const GATEWAY_URL = process.env.GATEWAY_URL || "https://carpool-penalty-dragster.ngrok-free.dev";
 const BASE_URL = `${GATEWAY_URL}/api/v1`;
 
 const apiClient = axios.create({

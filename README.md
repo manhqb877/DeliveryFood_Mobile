@@ -85,8 +85,8 @@ Trong thư mục `AppCustomer/.env` và `AppShipper/.env`, cấu hình đường
 
 ```env
 # Nếu chạy qua Ngrok Tunnel (Khuyên dùng khi test trên điện thoại thật):
-LOCAL_IP=unentwined-johanne-biasedly.ngrok-free.dev
-GATEWAY_URL=https://unentwined-johanne-biasedly.ngrok-free.dev
+LOCAL_IP=carpool-penalty-dragster.ngrok-free.dev
+GATEWAY_URL=https://carpool-penalty-dragster.ngrok-free.dev
 
 # Hoặc nếu chạy mạng nội bộ LAN WiFi:
 # LOCAL_IP=192.168.1.50:8080

@@ -260,10 +260,27 @@ export default function WalletScreen() {
                 <DollarSign color="#D97706" size={18} />
               </View>
               <Text style={styles.statCardNum}>
-                {formatCurrency((wallet?.totalCompletedDeliveries || 0) * 25000)}
+                {formatCurrency(wallet?.totalEarnings || 0)}
               </Text>
-              <Text style={styles.statCardLabel}>Cước nhận ước tính</Text>
+              <Text style={styles.statCardLabel}>Thu nhập thực nhận</Text>
             </View>
+          </View>
+
+          {/* ================= PHÍ SHIP & PHÍ DÙNG APP ================= */}
+          <View style={[styles.statCard3D, { marginHorizontal: 0, marginBottom: 16, alignItems: 'stretch' }]}>
+            {[
+              ['Tổng phí ship các đơn', wallet?.totalShippingFee, '#0F172A'],
+              [`Phí dùng app (${Number(wallet?.currentAppFeeRate ?? 10)}%)`, -(wallet?.totalAppFee || 0), '#DC2626'],
+              ['Thu nhập thực nhận', wallet?.totalEarnings, '#15803D'],
+              ['• Từ đơn trả online (sàn chuyển vào ví)', wallet?.onlineEarnings, '#475569'],
+              ['• Phí dùng app đơn COD (trừ vào ví)', -(wallet?.codAppFeeOwed || 0), '#475569'],
+              ['Số dư ví', wallet?.walletBalance, (wallet?.walletBalance || 0) >= 0 ? '#15803D' : '#DC2626'],
+            ].map(([label, val, color]) => (
+              <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
+                <Text style={{ fontSize: 12, color: '#64748B', flex: 1 }}>{label}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color }}>{formatCurrency(val || 0)}</Text>
+              </View>
+            ))}
           </View>
 
           {/* ================= DANH SÁCH KHOẢN COD CẦN HOÀN TRẢ ================= */}

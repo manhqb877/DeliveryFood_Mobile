@@ -148,7 +148,10 @@ export default function CheckoutScreen({ navigation, route }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Delivery fee
-  const deliveryFee = items.length > 0 ? 15000 : 0;
+  // Phí ship theo km — backend tính, app chỉ hiển thị báo giá
+  const [feeQuote, setFeeQuote] = useState(null);
+  const [feeLoading, setFeeLoading] = useState(false);
+  const deliveryFee = items.length > 0 ? Number(feeQuote?.deliveryFee ?? 16000) : 0;
 
   // Load user saved addresses
   useEffect(() => {
@@ -213,6 +216,22 @@ export default function CheckoutScreen({ navigation, route }) {
     return Array.from(new Set(cartsToCheckout.map((c) => c.shopId).filter(Boolean)));
   }, [cartsToCheckout]);
 
+  const feeShopKey = shopIds.join(',');
+  const feeLat = selectedAddress?.latitude ? Number(selectedAddress.latitude) : null;
+  const feeLng = selectedAddress?.longitude ? Number(selectedAddress.longitude) : null;
+  useEffect(() => {
+    const firstShop = shopIds[0] || currentShopId;
+    if (!firstShop) { setFeeQuote(null); return; }
+    let cancelled = false;
+    setFeeLoading(true);
+    orderApi.quoteDeliveryFee({ shopId: firstShop, shop2Id: shopIds[1], lat: feeLat, lng: feeLng })
+      .then((q) => { if (!cancelled && q?.deliveryFee != null) setFeeQuote(q); })
+      .catch((e) => console.warn('[Checkout] Không lấy được báo giá phí ship:', e?.message))
+      .finally(() => { if (!cancelled) setFeeLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feeShopKey, feeLat, feeLng]);
+
   // Hàm tính giảm giá cho một voucher quán (CHỈ TÍNH TRÊN TIỀN MÓN CỦA RIÊNG QUÁN ĐÓ)
   const calculateSingleShopDiscount = (promo, sSub) => {
     if (!promo || !sSub || sSub <= 0) return 0;
@@ -235,7 +254,7 @@ export default function CheckoutScreen({ navigation, route }) {
     } else if (type === 'FIXED_AMOUNT' || promo.discountAmount) {
       disc = val;
     } else if (type === 'FREE_DELIVERY') {
-      disc = deliveryFee;
+      disc = Math.min(deliveryFee, val > 0 ? val : deliveryFee, maxCap > 0 ? maxCap : Infinity); // freeship có trần
     } else {
       disc = val;
     }
@@ -255,7 +274,7 @@ export default function CheckoutScreen({ navigation, route }) {
 
     let disc = 0;
     if (type === 'FREE_DELIVERY') {
-      disc = currentDeliveryFee;
+      disc = Math.min(currentDeliveryFee, val > 0 ? val : currentDeliveryFee, maxCap > 0 ? maxCap : Infinity); // freeship có trần
     } else if (type === 'PERCENT' || type === 'PERCENTAGE' || promo.discountPercent) {
       const pct = Number(promo.discountValue ?? promo.discountPercent ?? 0);
       disc = (totalOrderPrice * pct) / 100;
@@ -442,7 +461,7 @@ export default function CheckoutScreen({ navigation, route }) {
     }
 
     if (type === 'FREE_DELIVERY') {
-      return 'Freeship Toàn Sàn';
+      return val > 0 ? `Freeship tối đa ${val.toLocaleString('vi-VN')}đ` : 'Freeship Toàn Sàn';
     }
 
     if (val > 0) {
@@ -1172,9 +1191,22 @@ export default function CheckoutScreen({ navigation, route }) {
           </View>
 
           <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Phí giao hàng:</Text>
-            <Text style={styles.priceVal}>{formatVND(deliveryFee)}</Text>
+            <Text style={styles.priceLabel}>
+              Phí giao hàng{feeQuote?.distanceKm != null ? ` (${feeQuote.distanceKm} km)` : ''}:
+            </Text>
+            <Text style={styles.priceVal}>{feeLoading ? 'Đang tính…' : formatVND(deliveryFee)}</Text>
           </View>
+          {feeQuote?.breakdown?.length > 0 && (
+            <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: -4, marginBottom: 6 }}>
+              {feeQuote.breakdown.join(' · ')}
+              {feeQuote.distanceKm == null ? ' · Chọn địa chỉ giao để tính phí theo km' : ''}
+            </Text>
+          )}
+          {feeQuote?.outOfRange && (
+            <Text style={{ fontSize: 12, color: '#dc2626', fontWeight: '700', marginBottom: 6 }}>
+              ⚠ Địa chỉ cách quán {feeQuote.distanceKm} km, vượt phạm vi giao tối đa {Number(feeQuote.maxDistanceKm)} km.
+            </Text>
+          )}
 
           {totalDiscount > 0 && (
             <>

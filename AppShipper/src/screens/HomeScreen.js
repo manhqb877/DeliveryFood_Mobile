@@ -290,8 +290,15 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.priceDivider} />
 
           <View style={styles.priceCol}>
-            <Text style={styles.priceLabel}>Cước dự kiến</Text>
-            <Text style={styles.feeValue}>{formatCurrency(item.shippingFee || 25000)}</Text>
+            <Text style={styles.priceLabel}>
+              Cước{item.distanceKm ? ` · ${item.distanceKm} km` : ''}
+            </Text>
+            <Text style={styles.feeValue}>{formatCurrency(item.shipperEarning ?? item.shippingFee ?? 0)}</Text>
+            {item.shipperEarning != null && item.shippingFee != null && (
+              <Text style={{ fontSize: 10, color: '#94A3B8' }}>
+                Phí {formatCurrency(item.shippingFee)} − app {formatCurrency(item.shipperAppFee)}
+              </Text>
+            )}
           </View>
 
           {!isMine ? (

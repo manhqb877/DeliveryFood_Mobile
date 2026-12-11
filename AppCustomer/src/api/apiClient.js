@@ -1,7 +1,31 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const GATEWAY_URL = process.env.GATEWAY_URL || 'https://carpool-penalty-dragster.ngrok-free.dev';
+import Constants from 'expo-constants';
+
+/**
+ * Địa chỉ API Gateway (KHÔNG phụ thuộc ngrok):
+ *  1. EXPO_PUBLIC_GATEWAY_URL nếu có đặt (vd. bản build APK trỏ lên AWS).
+ *  2. Tự lấy IP LAN của máy đang chạy `npx expo start` (Metro) → http://<IP>:8080.
+ *     Mỗi lần chạy expo ở mạng khác, IP tự cập nhật — điện thoại chỉ cần cùng Wi-Fi.
+ *  3. Cuối cùng: http://localhost:8080 (Expo Web / simulator trên cùng máy).
+ */
+const GATEWAY_PORT = process.env.EXPO_PUBLIC_GATEWAY_PORT || '8080';
+const detectDevHostGateway = () => {
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    Constants.expoGoConfig?.debuggerHost ||
+    Constants.manifest2?.extra?.expoGo?.debuggerHost ||
+    Constants.manifest?.debuggerHost ||
+    '';
+  const host = String(hostUri).split(':')[0];
+  // Bỏ qua host dạng tunnel (*.exp.direct) vì backend không chạy ở đó
+  if (!host || host.endsWith('.exp.direct')) return null;
+  return `http://${host}:${GATEWAY_PORT}`;
+};
+
+export const GATEWAY_URL =
+  process.env.EXPO_PUBLIC_GATEWAY_URL || detectDevHostGateway() || `http://localhost:${GATEWAY_PORT}`;
 
 export const resolveGatewayUrl = () => GATEWAY_URL;
 

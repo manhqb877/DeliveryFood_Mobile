@@ -1,37 +1,37 @@
 /**
- * Safe sound helper that gracefully handles missing native audio modules (e.g. Expo Go)
+ * Safe sound helper (expo-audio — thay cho expo-av đã ngừng hỗ trợ từ Expo SDK 58).
+ * Giữ nguyên API cũ: loadSoundAsync / playSoundAsync / unloadSoundAsync.
+ * Nếu module audio native không có (vd. môi trường lạ) thì im lặng bỏ qua, không crash app.
  */
-let Audio = null;
+let createAudioPlayer = null;
 try {
-  const ExpoAv = require('expo-av');
-  Audio = ExpoAv.Audio;
+  ({ createAudioPlayer } = require('expo-audio'));
 } catch (e) {
-  // ExponentAV is not available in modern Expo Go clients
-  // Suppress uncaught exception to avoid crashing the app runtime
+  // expo-audio không khả dụng → tắt âm thanh, không làm crash runtime
 }
 
 export const loadSoundAsync = async (source) => {
   try {
-    if (!Audio || !Audio.Sound) return null;
-    const { sound } = await Audio.Sound.createAsync(source);
-    return sound;
+    if (!createAudioPlayer) return null;
+    return createAudioPlayer(source);
   } catch (err) {
     return null;
   }
 };
 
-export const playSoundAsync = async (soundObj) => {
+export const playSoundAsync = async (player) => {
   try {
-    if (soundObj && typeof soundObj.replayAsync === 'function') {
-      await soundObj.replayAsync();
+    if (player && typeof player.play === 'function') {
+      await player.seekTo(0);
+      player.play();
     }
   } catch (_) {}
 };
 
-export const unloadSoundAsync = async (soundObj) => {
+export const unloadSoundAsync = async (player) => {
   try {
-    if (soundObj && typeof soundObj.unloadAsync === 'function') {
-      await soundObj.unloadAsync();
+    if (player && typeof player.remove === 'function') {
+      player.remove();
     }
   } catch (_) {}
 };

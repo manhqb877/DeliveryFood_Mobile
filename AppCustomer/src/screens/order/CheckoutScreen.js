@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -36,6 +36,27 @@ import { coreApi } from '../../api/coreApi';
 import { cartApi } from '../../api/cartApi';
 import { orderApi } from '../../api/orderApi';
 import { paymentApi } from '../../api/paymentApi';
+
+const VIETMAP_KEY = '809bdd000025b62b0e9710b82e28f65f6178ee698cdb1845';
+
+// Địa chỉ chữ → toạ độ (Vietmap). Dùng chung cho báo giá phí ship và lúc đặt đơn
+// để số tiền hiển thị luôn khớp số tiền backend tính.
+async function geocodeAddress(text) {
+  try {
+    const vRes = await fetch(
+      `https://maps.vietmap.vn/api/autocomplete/v3?apikey=${VIETMAP_KEY}&text=${encodeURIComponent(text)}`
+    );
+    const vData = await vRes.json();
+    if (Array.isArray(vData) && vData.length > 0 && vData[0]?.ref_id) {
+      const pRes = await fetch(`https://maps.vietmap.vn/api/place/v3?apikey=${VIETMAP_KEY}&refid=${vData[0].ref_id}`);
+      const place = await pRes.json();
+      if (place?.lat && place?.lng) return { lat: Number(place.lat), lng: Number(place.lng) };
+    }
+  } catch (e) {
+    console.warn('Geocoding in CheckoutScreen failed:', e);
+  }
+  return null;
+}
 
 export default function CheckoutScreen({ navigation, route }) {
   const {
@@ -217,8 +238,26 @@ export default function CheckoutScreen({ navigation, route }) {
   }, [cartsToCheckout]);
 
   const feeShopKey = shopIds.join(',');
-  const feeLat = selectedAddress?.latitude ? Number(selectedAddress.latitude) : null;
-  const feeLng = selectedAddress?.longitude ? Number(selectedAddress.longitude) : null;
+  // Địa chỉ đã lưu có toạ độ → dùng luôn; không có → tra toạ độ từ địa chỉ đang nhập (giống web)
+  const hasSavedCoords = !!(selectedAddress?.latitude && selectedAddress?.longitude);
+  const typedFullAddress = `${streetAddress}, ${ward}, ${district}, ${province}`;
+  const [geoCoords, setGeoCoords] = useState(null);
+  const geoCoordsRef = useRef({ key: null, coords: null });
+  useEffect(() => {
+    if (hasSavedCoords || !streetAddress?.trim()) { setGeoCoords(null); return; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const c = await geocodeAddress(typedFullAddress);
+      if (!cancelled) {
+        geoCoordsRef.current = { key: typedFullAddress, coords: c };
+        setGeoCoords(c);
+      }
+    }, 700);
+    return () => { cancelled = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasSavedCoords, typedFullAddress]);
+  const feeLat = hasSavedCoords ? Number(selectedAddress.latitude) : (geoCoords?.lat ?? null);
+  const feeLng = hasSavedCoords ? Number(selectedAddress.longitude) : (geoCoords?.lng ?? null);
   useEffect(() => {
     const firstShop = shopIds[0] || currentShopId;
     if (!firstShop) { setFeeQuote(null); return; }
@@ -611,28 +650,13 @@ export default function CheckoutScreen({ navigation, route }) {
       const shop1Disc = s1Id ? (shopDiscountsByShop[s1Id] || 0) : 0;
       const shop2Disc = s2Id ? (shopDiscountsByShop[s2Id] || 0) : 0;
 
-      let lat = selectedAddress?.latitude ? Number(selectedAddress.latitude) : null;
-      let lng = selectedAddress?.longitude ? Number(selectedAddress.longitude) : null;
-
+      // Cùng toạ độ đã dùng để báo giá phí ship → số tiền đặt đơn khớp số tiền hiển thị
+      let lat = hasSavedCoords ? Number(selectedAddress.latitude) : null;
+      let lng = hasSavedCoords ? Number(selectedAddress.longitude) : null;
       if (!lat || !lng) {
-        try {
-          const vRes = await fetch(
-            `https://maps.vietmap.vn/api/autocomplete/v3?apikey=809bdd000025b62b0e9710b82e28f65f6178ee698cdb1845&text=${encodeURIComponent(fullDeliveryAddress)}`
-          );
-          const vData = await vRes.json();
-          if (Array.isArray(vData) && vData.length > 0 && vData[0]?.ref_id) {
-            const pRes = await fetch(
-              `https://maps.vietmap.vn/api/place/v3?apikey=809bdd000025b62b0e9710b82e28f65f6178ee698cdb1845&refid=${vData[0].ref_id}`
-            );
-            const place = await pRes.json();
-            if (place?.lat && place?.lng) {
-              lat = place.lat;
-              lng = place.lng;
-            }
-          }
-        } catch (e) {
-          console.warn('Geocoding in CheckoutScreen failed:', e);
-        }
+        const cached = geoCoordsRef.current.key === fullDeliveryAddress ? geoCoordsRef.current.coords : null;
+        const c = cached || (await geocodeAddress(fullDeliveryAddress));
+        if (c) { lat = c.lat; lng = c.lng; }
       }
 
       const activeCartIds = cartIdsToCheckout.length > 0 ? cartIdsToCheckout : [finalCartId];

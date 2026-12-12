@@ -1,13 +1,21 @@
-name: CI Mobile
-# Mỗi lần push/merge vào main: kiểm tra 2 app Expo bundle được (Android). APK build bằng EAS (xem DEPLOY.md).
+name: CI/CD Mobile
+# Mỗi lần push/merge vào main:
+#   1) CI: kiểm tra 2 app Expo bundle được (Android + iOS).
+#   2) CD: bundle OK → tự publish EAS Update (branch "preview") cho app nào có thay đổi
+#      → Expo Go / APK preview nhận bản mới khi mở lại app, không cần build lại.
+# Cần secret EXPO_TOKEN (tài khoản Expo hoangnguyenducmanh) trong Settings → Secrets → Actions.
+# Chưa có EXPO_TOKEN thì bước CD tự bỏ qua, CI vẫn chạy.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+env:
+  EXPO_PUBLIC_GATEWAY_URL: https://api.deliveryfoodmanh.io.vn
 jobs:
   bundle:
     name: Bundle ${{ matrix.app }}
@@ -27,4 +35,47 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - run: npx expo export --platform android --output-dir /tmp/expo-out
+      - run: npx expo export --platform all --output-dir /tmp/expo-out
+
+  update:
+    name: EAS Update ${{ matrix.app }}
+    needs: bundle
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [AppCustomer, AppShipper]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Có thay đổi trong app này không?
+        id: changed
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "Chưa có secret EXPO_TOKEN → bỏ qua publish"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || git diff --quiet HEAD~1 HEAD -- '${{ matrix.app }}' '.github/workflows' ; then
+            [ "${{ github.event_name }}" = "workflow_dispatch" ] && echo "run=true" >> "$GITHUB_OUTPUT" || echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - if: steps.changed.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Publish EAS Update (preview)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          MSG="$(git log -1 --pretty=%s | cut -c1-100)"
+          npx -y eas-cli@latest update --branch preview --environment preview \
+            --message "$MSG" --non-interactive

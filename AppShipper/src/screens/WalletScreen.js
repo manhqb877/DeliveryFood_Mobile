@@ -134,6 +134,9 @@ export default function WalletScreen() {
     setShowConfirmModal(true);
   };
 
+  // COD đang giữ = tổng tiền MÓN của các khoản chưa nộp quán (phí ship là của shipper, không tính vào đây)
+  const codHolding = remittances.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+
   const executeRemit = async () => {
     if (!selectedRemit) return;
     try {
@@ -231,7 +234,7 @@ export default function WalletScreen() {
 
             <View style={styles.amountWrap}>
               <Text style={styles.balanceAmountText}>
-                {formatCurrency(wallet?.totalCodCollected || 0)}
+                {formatCurrency(codHolding)}
               </Text>
             </View>
 
@@ -240,7 +243,7 @@ export default function WalletScreen() {
             <View style={styles.walletCardFooter}>
               <AlertCircle size={14} color="#94A3B8" />
               <Text style={styles.walletNoteText}>
-                Số tiền mặt thu hộ từ khách, cần nộp hoàn trả cho đối tác.
+                Tiền món thu hộ chưa nộp cho quán. Phí ship bạn giữ lại; nộp xong khoản nào sẽ trừ khoản đó.
               </Text>
             </View>
           </Animated.View>
@@ -269,6 +272,7 @@ export default function WalletScreen() {
           {/* ================= PHÍ SHIP & PHÍ DÙNG APP ================= */}
           <View style={[styles.statCard3D, { marginHorizontal: 0, marginBottom: 16, alignItems: 'stretch' }]}>
             {[
+              ['Tổng tiền COD đã thu từ khách (món + ship)', wallet?.totalCodCollected, '#0F172A'],
               ['Tổng phí ship các đơn', wallet?.totalShippingFee, '#0F172A'],
               [`Phí dùng app (${Number(wallet?.currentAppFeeRate ?? 10)}%)`, -(wallet?.totalAppFee || 0), '#DC2626'],
               ['Thu nhập thực nhận', wallet?.totalEarnings, '#15803D'],

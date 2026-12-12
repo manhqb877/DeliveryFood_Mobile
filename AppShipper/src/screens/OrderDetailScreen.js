@@ -128,6 +128,26 @@ export default function OrderDetailScreen({ route, navigation }) {
   const deliveryLat = Number(delivery?.deliveryLat || 10.77204);
   const deliveryLng = Number(delivery?.deliveryLng || 106.65774);
 
+  // ===== CHỈ CHO CHỤP ẢNH XÁC NHẬN KHI ĐÃ ĐẾN NƠI KHÁCH =====
+  // Bán kính coi là "đã đến" (GPS thật có sai số ~vài chục mét)
+  const ARRIVE_RADIUS_KM = 0.15;
+  const [arrivedAtCustomer, setArrivedAtCustomer] = useState(false);
+  const distToCustomerKm = useMemo(() => {
+    if (!shipperCoords?.latitude || !shipperCoords?.longitude) return null;
+    return calcDistance(shipperCoords.latitude, shipperCoords.longitude, deliveryLat, deliveryLng);
+  }, [shipperCoords, deliveryLat, deliveryLng]);
+  useEffect(() => {
+    if (delivery?.status !== 'PICKED_UP') {
+      if (arrivedAtCustomer) setArrivedAtCustomer(false);
+      return;
+    }
+    // Đã đến thì giữ nguyên (tránh GPS nhảy làm khoá lại nút)
+    if (!arrivedAtCustomer && distToCustomerKm != null && distToCustomerKm <= ARRIVE_RADIUS_KM) {
+      setArrivedAtCustomer(true);
+    }
+  }, [delivery?.status, distToCustomerKm, arrivedAtCustomer]);
+  const canConfirmDelivery = delivery?.status === 'PICKED_UP' && arrivedAtCustomer;
+
   // Phân giải tên quán thực tế chính xác (tránh "Nhà hàng đối tác" hoặc Shop #ID)
   const resolvedShopName = useMemo(() => {
     if (delivery?.shopName && delivery.shopName !== 'Nhà hàng đối tác' && !delivery.shopName.startsWith('Shop #')) {
@@ -865,10 +885,11 @@ export default function OrderDetailScreen({ route, navigation }) {
           } else {
             setDistKm(0);
             setEtaText('Đã đến nơi');
+            setArrivedAtCustomer(true);
 
             Alert.alert(
               '🎉 Đã đến điểm giao khách!',
-              'Bạn đã đến nhà khách hàng. Nhấn nút "XÁC NHẬN GIAO THÀNH CÔNG" bên dưới để hoàn tất đơn và nhận tiền thu hộ COD.',
+              'Bạn đã đến nhà khách hàng. Nhấn nút "📸 XÁC NHẬN GIAO THÀNH CÔNG (CHỤP ẢNH)" bên dưới để chụp ảnh và hoàn tất đơn.',
               [{ text: 'OK' }]
             );
           }
@@ -905,6 +926,7 @@ export default function OrderDetailScreen({ route, navigation }) {
   const handleResetDemo = async () => {
     if (demoIntervalRef.current) clearInterval(demoIntervalRef.current);
     setIsDemoRunning(false);
+    setArrivedAtCustomer(false);
     isDemoModeRef.current = false;
     setActionLoading(true);
 
@@ -1095,20 +1117,49 @@ export default function OrderDetailScreen({ route, navigation }) {
     }
 
     if (status === 'PICKED_UP') {
+      if (!canConfirmDelivery) {
+        Alert.alert(
+          'Chưa đến nơi giao',
+          distToCustomerKm != null
+            ? `Bạn còn cách khách khoảng ${distToCustomerKm < 1 ? Math.round(distToCustomerKm * 1000) + ' m' : distToCustomerKm.toFixed(1) + ' km'}. Hãy đến đúng địa điểm của khách (hoặc chạy Demo đến khách) rồi mới chụp ảnh xác nhận.`
+            : 'Chưa xác định được vị trí của bạn. Hãy bật GPS hoặc chạy Demo đến khách trước.'
+        );
+        return;
+      }
       navigation.navigate('Camera', {
         orderId: currDelivery?.orderId || currDelivery?.id,
         onPhotoTaken: async (photoUri) => {
           setActionLoading(true);
           try {
             const mockPhotoUrl = 'https://example.com/proof/' + Date.now() + '.jpg';
-            const res = await apiClient.post(
-              `/tracking/deliveries/${currDelivery.id}/complete?shipperId=${currShipper?.id}`,
-              { proofPhotoUrl: mockPhotoUrl }
-            );
-            setDelivery(prev => ({ ...prev, ...(res || {}), status: 'DELIVERED' }));
-            Alert.alert('🎉 Giao thành công!', 'Tiền ship và thưởng đơn ghép đã được ghi nhận vào ví!', [
+            const showSuccess = () => Alert.alert('🎉 Giao thành công!', 'Tiền ship và thưởng đơn ghép đã được ghi nhận vào ví!', [
               { text: 'Tuyệt vời', onPress: () => navigation.popToTop() },
             ]);
+            try {
+              const res = await apiClient.post(
+                `/tracking/deliveries/${currDelivery.id}/complete?shipperId=${currShipper?.id}`,
+                { proofPhotoUrl: mockPhotoUrl },
+                { timeout: 30000 }
+              );
+              setDelivery(prev => ({ ...prev, ...(res || {}), status: 'DELIVERED' }));
+              showSuccess();
+            } catch (e) {
+              // Mạng chậm/timeout nhưng server có thể ĐÃ hoàn tất → hỏi lại trạng thái thật trước khi báo lỗi
+              let serverStatus = null;
+              try {
+                const latest = await apiClient.get(`/tracking/deliveries/order/${currDelivery.orderId}`, { timeout: 15000 });
+                serverStatus = latest?.status || latest?.data?.status || null;
+              } catch (_) {}
+              if (serverStatus === 'DELIVERED') {
+                setDelivery(prev => ({ ...prev, status: 'DELIVERED' }));
+                showSuccess();
+              } else {
+                Alert.alert(
+                  'Chưa xác nhận được',
+                  (e?.response?.data?.message || 'Mạng chậm, chưa hoàn thành được đơn.') + ' Bạn bấm chụp ảnh xác nhận lại nhé.'
+                );
+              }
+            }
           } catch (e) {
             Alert.alert('Lỗi', e?.response?.data?.message || 'Không thể hoàn thành đơn hàng');
           } finally {
@@ -1553,6 +1604,14 @@ export default function OrderDetailScreen({ route, navigation }) {
     secondStopName
   ]);
 
+  // Vùng hiển thị ban đầu của bản đồ native (bị xoá nhầm ở commit 3bed0fc7 -> ReferenceError)
+  const mapRegion = {
+    latitude: Number(shipperCoords?.latitude || pickupLat || 10.78033),
+    longitude: Number(shipperCoords?.longitude || pickupLng || 106.65691),
+    latitudeDelta: 0.06,
+    longitudeDelta: 0.06,
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
@@ -1732,8 +1791,8 @@ export default function OrderDetailScreen({ route, navigation }) {
         </View>
       )}
 
-      {/* Floating Demo Pill Button */}
-      {delivery?.status !== 'DELIVERED' && (
+      {/* Floating Demo Pill Button (ẩn khi đã đến nơi khách) */}
+      {delivery?.status !== 'DELIVERED' && !canConfirmDelivery && (
         <TouchableOpacity
           style={[
             styles.floatingDemoPill3D,
@@ -2104,25 +2163,34 @@ export default function OrderDetailScreen({ route, navigation }) {
                 {/* 3. Trạng thái PICKED_UP */}
                 {delivery?.status === 'PICKED_UP' && (
                   <View style={{ gap: 10 }}>
-                    <TouchableOpacity
-                      style={[styles.actionBtn3D, { backgroundColor: '#EA580C' }]}
-                      onPress={startDemoMovement}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.actionBtnText}>🛵 CHẠY DEMO ĐẾN KHÁCH</Text>
-                    </TouchableOpacity>
+                    {!canConfirmDelivery && (
+                      <TouchableOpacity
+                        style={[styles.actionBtn3D, { backgroundColor: '#EA580C' }]}
+                        onPress={startDemoMovement}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.actionBtnText}>🛵 CHẠY DEMO ĐẾN KHÁCH</Text>
+                      </TouchableOpacity>
+                    )}
 
                     <TouchableOpacity
-                      style={[styles.actionBtn3D, { backgroundColor: '#111827' }]}
+                      style={[styles.actionBtn3D, { backgroundColor: canConfirmDelivery ? '#111827' : '#9CA3AF' }]}
                       onPress={handleManualAction}
-                      disabled={actionLoading}
+                      disabled={actionLoading || !canConfirmDelivery}
                       activeOpacity={0.85}
                     >
                       {actionLoading ? (
                         <ActivityIndicator color="#FFB800" />
-                      ) : (
+                      ) : canConfirmDelivery ? (
                         <Text style={[styles.actionBtnText, { color: '#FFB800', fontSize: 15 }]}>
                           📸 XÁC NHẬN GIAO THÀNH CÔNG (CHỤP ẢNH)
+                        </Text>
+                      ) : (
+                        <Text style={[styles.actionBtnText, { color: '#FFFFFF', fontSize: 13 }]}>
+                          🔒 ĐẾN NƠI KHÁCH MỚI CHỤP ẢNH XÁC NHẬN
+                          {distToCustomerKm != null
+                            ? ` (còn ${distToCustomerKm < 1 ? Math.round(distToCustomerKm * 1000) + ' m' : distToCustomerKm.toFixed(1) + ' km'})`
+                            : ''}
                         </Text>
                       )}
                     </TouchableOpacity>

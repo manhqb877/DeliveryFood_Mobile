@@ -103,7 +103,7 @@ export default function HomeScreen({ navigation }) {
   const fetchDeliveries = useCallback(async () => {
     try {
       const [available, active] = await Promise.all([
-        apiClient.get('/tracking/deliveries/available').catch(() => []),
+        apiClient.get(`/tracking/deliveries/available${shipper?.id ? `?shipperId=${shipper.id}` : ''}`).catch(() => []),
         apiClient.get(`/tracking/shippers/${shipper?.id}/deliveries/active`).catch(() => []),
       ]);
       const availList = Array.isArray(available) ? available : [];
@@ -177,9 +177,13 @@ export default function HomeScreen({ navigation }) {
     setIsOnline(val);
   };
 
+  // Chặn bấm "Nhận đơn" nhiều lần khi mạng chậm (trước đây gửi 3 request cùng lúc)
+  const acceptingRef = useRef(new Set());
   const handleAccept = async (delivery) => {
+    if (acceptingRef.current.has(delivery.id)) return;
+    acceptingRef.current.add(delivery.id);
     try {
-      await apiClient.post(`/tracking/deliveries/${delivery.id}/accept?shipperId=${shipper?.id}`);
+      await apiClient.post(`/tracking/deliveries/${delivery.id}/accept?shipperId=${shipper?.id}`, null, { timeout: 20000 });
       Alert.alert('Nhận đơn thành công', 'Hãy di chuyển đến quán để lấy thức ăn cho khách', [
         { text: 'Xem bản đồ', onPress: () => navigation.navigate('OrderDetail', { delivery }) },
         { text: 'Để sau' },
@@ -187,6 +191,8 @@ export default function HomeScreen({ navigation }) {
       fetchDeliveries();
     } catch (e) {
       Alert.alert('Không thể nhận đơn', e?.response?.data?.message || 'Đơn hàng này có thể đã được shipper khác nhận.');
+    } finally {
+      acceptingRef.current.delete(delivery.id);
     }
   };
 
@@ -291,7 +297,7 @@ export default function HomeScreen({ navigation }) {
 
           <View style={styles.priceCol}>
             <Text style={styles.priceLabel}>
-              Cước{item.distanceKm ? ` · ${item.distanceKm} km` : ''}
+              Cước thực nhận{item.distanceKm ? ` · ${item.distanceKm} km` : ''}
             </Text>
             <Text style={styles.feeValue}>{formatCurrency(item.shipperEarning ?? item.shippingFee ?? 0)}</Text>
             {item.shipperEarning != null && item.shippingFee != null && (

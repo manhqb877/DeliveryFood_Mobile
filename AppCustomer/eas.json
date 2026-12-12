@@ -10,7 +10,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_GATEWAY_URL": "https://api.3-105-125-29.sslip.io"
+        "EXPO_PUBLIC_GATEWAY_URL": "https://api.deliveryfoodmanh.io.vn"
       },
       "channel": "preview"
     },
@@ -19,7 +19,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_GATEWAY_URL": "https://api.3-105-125-29.sslip.io"
+        "EXPO_PUBLIC_GATEWAY_URL": "https://api.deliveryfoodmanh.io.vn"
       },
       "channel": "production"
     }

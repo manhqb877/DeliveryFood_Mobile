@@ -16,11 +16,13 @@ import moment from 'moment';
 import ReviewModal from '../../components/ReviewModal';
 import { reviewApi } from '../../api/reviewApi';
 import TrackingMap from '../../components/TrackingMap';
+import { trackingApi } from '../../api/trackingApi';
 
 export default function OrderDetailScreen({ route, navigation }) {
   const { orderId } = route.params;
   const [order, setOrder] = useState(null);
   const [shopRealName, setShopRealName] = useState('');
+  const [deliveryData, setDeliveryData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
   const [hasReviewed, setHasReviewed] = useState(false);
@@ -51,6 +53,13 @@ export default function OrderDetailScreen({ route, navigation }) {
         const data = await orderApi.getOrderDetails(orderId);
         if (isMounted && data) {
           setOrder(data);
+          // Trạng thái giao hàng thật (tracking-service) — giống trang Tra cứu đơn trên web
+          trackingApi.getDeliveryTracking(orderId)
+            .then((dRes) => {
+              const del = dRes?.data || dRes;
+              if (isMounted && del && del.id) setDeliveryData(del);
+            })
+            .catch(() => {});
           // Tự động phân giải tên quán thực tế nếu order.shopName bị thiếu hoặc dạng Shop #ID
           if (data.shopId && (!data.shopName || data.shopName.startsWith('Shop #') || data.shopName.startsWith('Quán #'))) {
             try {
@@ -99,7 +108,22 @@ export default function OrderDetailScreen({ route, navigation }) {
   };
 
 
+  // Giai đoạn giao hàng theo dữ liệu thật: chưa có shipper → đang tìm; đã nhận → đang tới quán; đã lấy món → đang giao
+  const shipperPhase = (() => {
+    const dStatus = deliveryData?.status;
+    const st = order?.orderStatus || order?.status;
+    if (!deliveryData?.shipperId) {
+      return { title: 'Đang tìm tài xế', desc: 'Món đã sẵn sàng. Hệ thống đang tìm shipper gần quán để nhận đơn của bạn.' };
+    }
+    if (['PICKED_UP', 'DELIVERING', 'DELIVERED'].includes(dStatus) || ['DELIVERED', 'COMPLETED'].includes(st)) {
+      return { title: 'Đang giao hàng', desc: 'Shipper đã nhận món từ quán và đang trên đường đến bạn!' };
+    }
+    return { title: 'Tài xế đang đến quán', desc: 'Shipper đã nhận đơn và đang di chuyển đến quán để lấy món.' };
+  })();
+  const SHIPPING_STATUSES = ['READY_FOR_PICKUP', 'READY', 'ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'DELIVERING', 'OUT_FOR_DELIVERY', 'ON_THE_WAY'];
+
   const getStatusTitle = (status) => {
+    if (SHIPPING_STATUSES.includes(status)) return shipperPhase.title;
     const statusMap = {
       PLACED: 'Đã đặt hàng',
       PENDING: 'Đã đặt hàng',
@@ -119,6 +143,7 @@ export default function OrderDetailScreen({ route, navigation }) {
   };
 
   const getDetailedStatusDesc = (status) => {
+    if (SHIPPING_STATUSES.includes(status)) return shipperPhase.desc;
     switch (status) {
       case 'PLACED':
       case 'PENDING':
@@ -174,18 +199,17 @@ export default function OrderDetailScreen({ route, navigation }) {
     if (currentStatus === 'CANCELLED') return null;
     
     const steps = [
-      { id: 'PLACED', label: 'Đơn hàng đã đặt', icon: <Receipt size={16} color="#FFF" /> },
-      { id: 'CONFIRMED', label: 'Đã xác nhận', icon: <Store size={16} color="#FFF" /> },
-      { id: 'PREPARING', label: 'Đang chuẩn bị', icon: <UtensilsCrossed size={16} color="#FFF" /> },
-      { id: 'DELIVERING', label: 'Đang giao hàng', icon: <Bike size={16} color="#FFF" /> },
-      { id: 'COMPLETED', label: 'Hoàn tất', icon: <CheckCircle2 size={16} color="#FFF" /> }
+      { id: 'PLACED', label: '1. Đã tiếp nhận đơn', icon: <Receipt size={16} color="#FFF" /> },
+      { id: 'PREPARING', label: '2. Bếp đang nấu món', icon: <UtensilsCrossed size={16} color="#FFF" /> },
+      { id: 'DELIVERING', label: `3. ${shipperPhase.title}`, icon: <Bike size={16} color="#FFF" /> },
+      { id: 'COMPLETED', label: '4. Giao hàng thành công', icon: <CheckCircle2 size={16} color="#FFF" /> }
     ];
 
+    // Cùng cách chia giai đoạn với trang Tra cứu đơn trên web
     let activeIndex = 0;
-    if (currentStatus === 'CONFIRMED') activeIndex = 1;
-    if (['PREPARING', 'READY', 'READY_FOR_PICKUP'].includes(currentStatus)) activeIndex = 2;
-    if (['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'DELIVERING', 'OUT_FOR_DELIVERY'].includes(currentStatus)) activeIndex = 3;
-    if (['DELIVERED', 'COMPLETED'].includes(currentStatus)) activeIndex = 4;
+    if (['CONFIRMED', 'PREPARING', 'COOKING'].includes(currentStatus)) activeIndex = 1;
+    if (SHIPPING_STATUSES.includes(currentStatus)) activeIndex = 2;
+    if (['DELIVERED', 'COMPLETED'].includes(currentStatus)) activeIndex = 3;
 
     return (
       <View style={styles.card}>
